@@ -23,13 +23,6 @@ lib::crypto::CryptoManager crypto;
 lib::power::Battery battery;
 lib::power::PowerManager power_mgr;
 
-// Current LoRa radio parameters; updated by AT+LORA= and reported by AT+INFO?
-// CR uses arduino-LoRa denominator convention: 5=4/5, 6=4/6, 7=4/7, 8=4/8.
-// A3MESH_CR (config.h) = 1 is clamped to 5 by the library, so we start at 5.
-static uint8_t  g_lora_sf = A3MESH_SF;
-static uint16_t g_lora_bw = BANDWIDTH_250_KHZ / 1000;
-static uint8_t  g_lora_cr = A3MESH_CR + 4;
-
 // Parse a lowercase/uppercase hex string of exactly (out_len*2) chars into bytes.
 static bool parse_hex_bytes(const char *hex, uint8_t *out, size_t out_len)
 {
@@ -891,9 +884,9 @@ void BLE2LoRaTask(void *pvParameters)
           bat_pct,
           h, m, s,
           freq_mhz,
-          (int)g_lora_sf,
-          (int)g_lora_bw,
-          (int)g_lora_cr,
+          (int)lora.get_sf(),
+          (int)lora.get_bw_khz(),
+          (int)lora.get_cr(),
           (int)a3mesh.get_neighbor_count());
 
       xQueueSend(xBLETxQueue, response, 0);
@@ -911,7 +904,7 @@ void BLE2LoRaTask(void *pvParameters)
       char response[48];
       snprintf(response, sizeof(response),
                "+SF=SF%d\r\n+BW=%d kHz\r\n+CR=4/%d\r\n+OK\r\n",
-               (int)g_lora_sf, (int)g_lora_bw, (int)g_lora_cr);
+               (int)lora.get_sf(), (int)lora.get_bw_khz(), (int)lora.get_cr());
       xQueueSend(xBLETxQueue, response, 0);
       continue;
     }
@@ -932,9 +925,7 @@ void BLE2LoRaTask(void *pvParameters)
       LoRa.setSignalBandwidth((float)bw * 1000.0f);
       LoRa.setCodingRate4((uint8_t)cr);
       LoRa.receive();
-      g_lora_sf = (uint8_t)sf;
-      g_lora_bw = (uint16_t)bw;
-      g_lora_cr = (uint8_t)cr;
+      lora.save_config((uint8_t)sf, (uint16_t)bw, (uint8_t)cr);
       xQueueSend(xBLETxQueue, "+OK\r\n", 0);
       continue;
     }

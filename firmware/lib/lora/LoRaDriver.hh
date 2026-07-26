@@ -2,6 +2,7 @@
 
 #include <LoRa.h>
 #include <SPI.h>
+#include <Preferences.h>
 #include "LoRaConfig.h"
 #include <config.h>
 #include "A3MESHPacket.h"
@@ -67,6 +68,21 @@ namespace lib::lora
          * \retval false  LoRa.begin() failed (hardware not detected).
          */
         bool begin(const lora::A3MESHConfig &config);
+
+        /*!
+         * \brief Persists SF, BW (kHz) and CR to NVS so they survive power-off.
+         *
+         * Also updates the internal cached values so get_sf/get_bw_khz/get_cr
+         * reflect the new configuration immediately.
+         *
+         * \retval true   Values written successfully.
+         * \retval false  NVS namespace could not be opened.
+         */
+        bool save_config(uint8_t sf, uint16_t bw_khz, uint8_t cr);
+
+        uint8_t  get_sf()     const { return _sf; }
+        uint16_t get_bw_khz() const { return _bw_khz; }
+        uint8_t  get_cr()     const { return _cr; }
 
         /*!
          * \brief Transmits a raw byte buffer over LoRa after duty-cycle check.
@@ -143,6 +159,16 @@ namespace lib::lora
             uint32_t ts_ms;  /*!< Timestamp (millis()) when this TX began. */
             uint32_t dur_ms; /*!< Time-on-air of this TX in milliseconds. */
         };
+
+        /*!< Active RF parameters, initialised from config.h and overridden by NVS in begin(). */
+        uint8_t  _sf     = A3MESH_SF;
+        uint16_t _bw_khz = (uint16_t)(BANDWIDTH_250_KHZ / 1000);
+        uint8_t  _cr     = (uint8_t)(A3MESH_CR + 4);
+
+        /*!< NVS handle used by save_config() and load_config(). */
+        Preferences _prefs;
+
+        bool load_config(uint8_t &sf, uint16_t &bw_khz, uint8_t &cr);
 
         /*!< Ring buffer of the most recent LORA_AIRTIME_RECORDS TX durations.
          *   Accessed only from vLoRaTxTask -- no mutex required. */

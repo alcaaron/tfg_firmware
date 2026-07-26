@@ -29,12 +29,16 @@ namespace lib::lora
         // LoRa Initialization
         if (!LoRa.begin(config.frequency)) { return false; }
 
-        // LoRa Configuration
-        LoRa.setSpreadingFactor(config.sf);
-        LoRa.setSignalBandwidth(config.bandwidth);
-        LoRa.setCodingRate4(config.cr);
+        // LoRa Configuration (fixed params from config.h)
         LoRa.setPreambleLength(config.preamble_len);
         LoRa.setTxPower(config.power);
+
+        // Load persisted SF/BW/CR from NVS; falls back to config.h defaults on first boot.
+        load_config(_sf, _bw_khz, _cr);
+        LoRa.setSpreadingFactor(_sf);
+        LoRa.setSignalBandwidth((float)_bw_khz * 1000.0f);
+        LoRa.setCodingRate4(_cr);
+        MESH_LOG("[LORA] config: SF%d BW%d CR4/%d\r\n", _sf, _bw_khz, _cr);
 
         LoRa.receive();
 
@@ -129,6 +133,27 @@ namespace lib::lora
         rx_LoRa_msg_t* f = &pool[pool_idx];
         pool_idx = (pool_idx + 1) & 7;
         return f;
+    }
+
+    bool LoRaDriver::save_config(uint8_t sf, uint16_t bw_khz, uint8_t cr)
+    {
+        if (!_prefs.begin("lora", false)) return false;
+        _prefs.putUChar("sf", sf);
+        _prefs.putUShort("bw", bw_khz);
+        _prefs.putUChar("cr", cr);
+        _prefs.end();
+        _sf = sf; _bw_khz = bw_khz; _cr = cr;
+        return true;
+    }
+
+    bool LoRaDriver::load_config(uint8_t &sf, uint16_t &bw_khz, uint8_t &cr)
+    {
+        if (!_prefs.begin("lora", false)) return false;
+        sf     = _prefs.getUChar("sf",  A3MESH_SF);
+        bw_khz = _prefs.getUShort("bw", (uint16_t)(BANDWIDTH_250_KHZ / 1000));
+        cr     = _prefs.getUChar("cr",  (uint8_t)(A3MESH_CR + 4));
+        _prefs.end();
+        return true;
     }
 
 } // namespace lib::lora
